@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pm-assistant",
+      "runtimeExecutable": "D:/Lumi/pm-assistant/.venv/Scripts/python.exe",
+      "runtimeArgs": ["D:/Lumi/pm-assistant/run.py"],
+      "port": 8770,
+      "autoPort": true
+    }
+  ]
+}

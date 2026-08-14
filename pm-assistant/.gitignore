@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+audit/*.jsonl
+sessions/
+config/projects.yaml
+.pytest_cache/

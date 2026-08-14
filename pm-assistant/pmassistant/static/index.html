@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lumi — Trợ lý PM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0b;            /* off-black, không đen tuyền */
+    --bg-2: #100f12;
+    --panel: #151418;
+    --panel-2: #1b1a1f;
+    --hair: rgba(255,255,255,0.08);
+    --hair-2: rgba(255,255,255,0.05);
+    --txt: #ededef;
+    --muted: #96959e;
+    --faint: #66646d;
+    --accent: #5ee9b5;        /* một accent duy nhất, emerald desaturated */
+    --accent-ink: #06231a;
+    --warn: #e6b45e;
+    --danger: #e57373;
+    --radius: 22px;
+    --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--txt);
+    font-family: "Geist", "Plus Jakarta Sans", system-ui, sans-serif;
+    font-size: 15px; line-height: 1.6; letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* mesh glow nền, cố định, không bắt sự kiện */
+  .bg-orbs { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  .bg-orbs::before, .bg-orbs::after {
+    content: ""; position: absolute; width: 46vw; height: 46vw; border-radius: 50%;
+    filter: blur(120px); opacity: 0.16;
+  }
+  .bg-orbs::before { background: #2ec9a0; top: -14vw; right: -8vw; }
+  .bg-orbs::after  { background: #3a3550; bottom: -18vw; left: -10vw; opacity: 0.22; }
+
+  .app { position: relative; z-index: 1; max-width: 1040px; margin: 0 auto;
+    min-height: 100dvh; display: flex; flex-direction: column; padding: 0 20px; }
+
+  /* ---- Floating island nav (không dán mép trên) ---- */
+  header {
+    position: sticky; top: 18px; z-index: 40; margin: 18px auto 0; width: 100%;
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px 10px 18px; border-radius: 999px;
+    background: rgba(20,19,24,0.72); backdrop-filter: blur(18px);
+    border: 1px solid var(--hair);
+    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 20px 40px -24px rgba(0,0,0,0.7);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .mark { width: 30px; height: 30px; display: grid; place-items: center;
+    border-radius: 10px; background: linear-gradient(160deg, #1d1c22, #121116);
+    border: 1px solid var(--hair);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.12); }
+  .brand .mark svg { width: 17px; height: 17px; color: var(--accent); }
+  .brand b { font-weight: 600; letter-spacing: -0.02em; }
+  .brand .sub { color: var(--faint); font-size: 12px; font-weight: 400; }
+  .spacer { flex: 1; }
+
+  .ctrl { display: flex; align-items: center; gap: 8px; }
+  label.tag { color: var(--faint); font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.16em; font-weight: 500; }
+  select, .field {
+    background: var(--panel-2); color: var(--txt); border: 1px solid var(--hair);
+    border-radius: 999px; padding: 8px 12px; font: inherit; font-size: 13px;
+    outline: none; transition: border-color 0.3s var(--ease), background 0.3s var(--ease);
+  }
+  select:hover, .field:hover { border-color: rgba(255,255,255,0.16); }
+  select:focus, .field:focus { border-color: var(--accent); }
+  input.field { border-radius: 12px; }
+  #model { width: 168px; }
+
+  .iconbtn {
+    display: inline-grid; place-items: center; width: 36px; height: 36px;
+    border-radius: 999px; background: var(--panel-2); color: var(--muted);
+    border: 1px solid var(--hair); cursor: pointer;
+    transition: transform 0.3s var(--ease), color 0.3s var(--ease), border-color 0.3s var(--ease);
+  }
+  .iconbtn:hover { color: var(--txt); border-color: rgba(255,255,255,0.18); }
+  .iconbtn:active { transform: scale(0.94); }
+  .iconbtn svg { width: 17px; height: 17px; }
+
+  /* ---- Key panel ---- */
+  #keyPanel { display: none; margin: 12px auto 0; width: 100%; }
+  #keyPanel.open { display: block; animation: fadeDown 0.4s var(--ease); }
+  .shell { position: relative; border-radius: var(--radius); padding: 6px;
+    background: var(--hair-2); border: 1px solid var(--hair); }
+  .core { border-radius: calc(var(--radius) - 6px); background: var(--panel);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.06); padding: 16px 18px; }
+  .kp-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .kp-row .field { flex: 0 1 340px; }
+  #baseUrlInput { flex: 0 1 300px; display: none; }
+  .kp-note { color: var(--faint); font-size: 12px; margin-top: 10px;
+    display: flex; align-items: center; gap: 8px; }
+  .kp-note svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
+
+  /* ---- Chat ---- */
+  main { flex: 1; padding: 22px 0 8px; display: flex; flex-direction: column; }
+  .empty { margin: auto; text-align: center; color: var(--faint); max-width: 420px;
+    display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px 0; }
+  .empty .mark { width: 54px; height: 54px; display: grid; place-items: center;
+    border-radius: 16px; background: linear-gradient(160deg,#1a191f,#121116);
+    border: 1px solid var(--hair); box-shadow: inset 0 1px 2px rgba(255,255,255,0.1); }
+  .empty .mark svg { width: 26px; height: 26px; color: var(--accent); }
+  .empty h2 { color: var(--txt); font-weight: 600; margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+  .empty p { margin: 0; font-size: 13.5px; line-height: 1.6; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+  .chip { font-size: 12.5px; padding: 8px 13px; border-radius: 999px; cursor: pointer;
+    color: var(--muted); background: var(--panel); border: 1px solid var(--hair);
+    transition: transform 0.3s var(--ease), color 0.3s var(--ease), border-color 0.3s var(--ease); }
+  .chip:hover { color: var(--txt); border-color: rgba(255,255,255,0.2); transform: translateY(-1px); }
+  .chip:active { transform: scale(0.97); }
+
+  #log { display: flex; flex-direction: column; gap: 16px; }
+  .msg { max-width: 86%; animation: rise 0.6s var(--ease) both; }
+  .msg.user { align-self: flex-end; }
+  .msg.bot  { align-self: flex-start; width: 100%; }
+  .bubble { border-radius: 18px; padding: 13px 16px; white-space: pre-wrap;
+    word-wrap: break-word; }
+  .msg.user .bubble { background: linear-gradient(180deg,#21202a,#191820);
+    border: 1px solid var(--hair); box-shadow: inset 0 1px 1px rgba(255,255,255,0.06); }
+  .msg.bot .bubble { background: var(--panel);
+    border: 1px solid var(--hair); box-shadow: inset 0 1px 1px rgba(255,255,255,0.05); }
+  .msg.bot .bubble h2 { font-size: 14px; font-weight: 600; letter-spacing: 0.04em;
+    color: var(--muted); text-transform: uppercase; margin: 14px 0 8px; }
+  .msg.bot .bubble h2:first-child { margin-top: 2px; }
+  .msg.bot .bubble b { color: var(--txt); font-weight: 600; }
+  .msg .meta { color: var(--faint); font-size: 11.5px; margin-top: 8px;
+    display: flex; align-items: center; gap: 7px; font-family: "Geist Mono", monospace; }
+  .meta .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .meta .dot.local { background: var(--warn); }
+  code { font-family: "Geist Mono", monospace; font-size: 0.9em;
+    background: #0c0b0e; padding: 1px 6px; border-radius: 6px; color: #cfe9df; }
+
+  /* confirm card */
+  .confirm { margin-top: 12px; border-radius: 16px; padding: 14px 16px;
+    background: rgba(230,180,94,0.06); border: 1px solid rgba(230,180,94,0.28); }
+  .confirm .hd { display: flex; align-items: center; gap: 9px; font-weight: 600; color: var(--warn); }
+  .confirm .hd svg { width: 16px; height: 16px; }
+  .confirm pre { font-family: "Geist Mono", monospace; font-size: 12px; color: var(--muted);
+    white-space: pre-wrap; margin: 10px 0; }
+  .confirm .acts { display: flex; gap: 8px; }
+
+  /* ---- Composer ---- */
+  .composer { position: sticky; bottom: 16px; margin-top: 14px; padding-bottom: 8px; }
+  .composer .shell { box-shadow: 0 24px 50px -30px rgba(0,0,0,0.9); }
+  .composer .core { padding: 8px 8px 8px 16px; display: flex; align-items: flex-end; gap: 10px; }
+  textarea { flex: 1; resize: none; border: 0; outline: 0; background: transparent;
+    color: var(--txt); font: inherit; line-height: 1.55; max-height: 180px;
+    padding: 8px 0; }
+  textarea::placeholder { color: var(--faint); }
+  .hint { color: var(--faint); font-size: 11px; padding: 0 6px 0 18px; margin-top: 6px;
+    font-family: "Geist Mono", monospace; }
+  kbd { font-family: "Geist Mono", monospace; font-size: 10.5px; color: var(--muted);
+    background: #0c0b0e; border: 1px solid var(--hair); border-radius: 5px; padding: 1px 5px; }
+
+  /* pill button + button-in-button icon */
+  .btn { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+    border: 0; border-radius: 999px; font: inherit; font-weight: 500; font-size: 13.5px;
+    padding: 9px 10px 9px 18px; color: var(--accent-ink);
+    background: var(--accent);
+    transition: transform 0.3s var(--ease), filter 0.3s var(--ease); }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: scale(0.97); }
+  .btn .ic { width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center;
+    background: rgba(6,35,26,0.22);
+    transition: transform 0.3s var(--ease); }
+  .btn .ic svg { width: 15px; height: 15px; }
+  .btn:hover .ic { transform: translate(2px,-1px) scale(1.05); }
+  .btn.ghost { background: var(--panel-2); color: var(--muted); border: 1px solid var(--hair);
+    padding: 9px 15px; font-size: 13px; }
+  .btn.ghost:hover { color: var(--txt); filter: none; border-color: rgba(255,255,255,0.18); }
+
+  .send { padding: 0; width: 42px; height: 42px; justify-content: center; }
+  .send .ic { background: rgba(6,35,26,0.22); }
+
+  /* working / typing indicator */
+  .working { display: inline-flex; align-items: center; gap: 10px; color: var(--muted);
+    font-size: 13.5px; }
+  .typing { display: inline-flex; gap: 5px; }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    animation: blink 1.2s var(--ease) infinite both; }
+  .typing i:nth-child(2) { animation-delay: 0.18s; }
+  .typing i:nth-child(3) { animation-delay: 0.36s; }
+  @keyframes blink { 0%,80%,100% { opacity: 0.3; transform: translateY(0); }
+                     40% { opacity: 1; transform: translateY(-4px); } }
+  .btn:disabled, .send:disabled { opacity: 0.5; cursor: default; }
+  .btn:disabled .ic { transform: none; }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); filter: blur(4px); }
+                    to   { opacity: 1; transform: translateY(0); filter: blur(0); } }
+  @keyframes fadeDown { from { opacity: 0; transform: translateY(-8px); }
+                        to   { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 768px) {
+    header { flex-wrap: wrap; border-radius: 20px; padding: 12px 14px; }
+    .spacer { display: none; }
+    .ctrl { flex: 1 1 auto; }
+    #model { width: 120px; }
+    .msg { max-width: 96%; }
+  }
+</style>
+</head>
+<body>
+<div class="bg-orbs"></div>
+<div class="app">
+  <header>
+    <div class="brand">
+      <span class="mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>
+        </svg>
+      </span>
+      <div>
+        <b>Lumi</b> <span class="sub">Trợ lý PM</span>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="ctrl">
+      <label class="tag">Model</label>
+      <select id="provider" title="Nhà cung cấp LLM"></select>
+      <input class="field" id="model" list="modelOptions" placeholder="model" autocomplete="off" />
+      <datalist id="modelOptions"></datalist>
+    </div>
+    <button class="iconbtn" id="keyBtn" title="Nhập API key">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l2 2M14 9l2 2"/>
+      </svg>
+    </button>
+    <div class="ctrl">
+      <label class="tag">Project</label>
+      <select id="project"></select>
+    </div>
+    <button class="iconbtn" id="reset" title="Cuộc trò chuyện mới">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+      </svg>
+    </button>
+  </header>
+
+  <div id="keyPanel">
+    <div class="shell"><div class="core">
+      <div class="kp-row">
+        <span class="tag" id="keyLabel">API key</span>
+        <input class="field" type="password" id="keyInput" placeholder="dán API key vào đây" autocomplete="off" />
+        <input class="field" type="text" id="baseUrlInput" placeholder="Base URL (vd http://localhost:11434/v1)" />
+        <button class="btn" id="keySave" style="padding:9px 16px"><span>Lưu</span></button>
+        <button class="btn ghost" id="keyClear">Xóa</button>
+        <span class="tag" id="keyStatus" style="text-transform:none;letter-spacing:0"></span>
+      </div>
+      <div class="kp-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        Key chỉ giữ trong RAM của server (tắt server là mất), không ghi ra đĩa, không vào log hay prompt. Muốn bền vững thì dùng <code>.env</code>.
+      </div>
+    </div></div>
+  </div>
+
+  <main>
+    <div id="empty" class="empty">
+      <span class="mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>
+        </svg>
+      </span>
+      <h2>Chào PM. Hôm nay xem gì?</h2>
+      <p>Hỏi về tiến độ sprint, pull request, blocker — trả lời kèm dẫn chứng Jira / GitHub / CI.</p>
+      <div class="chips" id="samples"></div>
+    </div>
+    <div id="log"></div>
+  </main>
+
+  <div class="composer">
+    <div class="shell"><div class="core">
+      <textarea id="input" rows="1" placeholder="Hỏi về sprint, PR, blocker…"></textarea>
+      <button class="btn send" id="send" title="Gửi (Enter)">
+        <span class="ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h13M12 5l7 7-7 7"/></svg>
+        </span>
+      </button>
+    </div></div>
+    <div class="hint"><kbd>Enter</kbd> gửi · <kbd>Shift</kbd>+<kbd>Enter</kbd> xuống dòng</div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let conversationId = localStorage.getItem('pm_conversation') || null;
+
+const SAMPLES = [
+  "Tóm tắt tiến độ sprint hiện tại.",
+  "Task nào đang bị trễ?",
+  "Có issue nào Done nhưng PR chưa merge không?",
+  "Ai đang có nhiều task nhất?",
+  "Tạo giúp tôi Jira Story cho phân quyền xem lead theo nhóm.",
+];
+
+// SVG icons dùng trong bong bóng
+const ICON = {
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+};
+
+async function loadProjects() {
+  const d = await (await fetch('/api/projects')).json();
+  $('#project').innerHTML = d.projects.map(p =>
+    `<option value="${p.id}">${p.name}</option>`).join('');
+}
+
+let PROVIDERS = [];
+async function loadModels() {
+  const d = await (await fetch('/api/models')).json();
+  PROVIDERS = d.providers;
+  renderProviderOptions();
+  const saved = localStorage.getItem('pm_provider');
+  const withKey = PROVIDERS.find(p => p.has_key);
+  $('#provider').value = saved || d.env_default.provider || (withKey ? withKey.id : PROVIDERS[0].id);
+  onProviderChange(localStorage.getItem('pm_model') || d.env_default.model);
+}
+function renderProviderOptions() {
+  $('#provider').innerHTML = PROVIDERS.map(p =>
+    `<option value="${p.id}">${p.label}${p.has_key ? '' : ' ·  thiếu key'}</option>`).join('');
+}
+function currentProviderMeta() { return PROVIDERS.find(x => x.id === $('#provider').value) || {}; }
+function onProviderChange(preferModel) {
+  const p = currentProviderMeta();
+  $('#modelOptions').innerHTML = (p.models || []).map(m => `<option value="${m}">`).join('');
+  const m = $('#model');
+  m.value = preferModel && (p.models || []).includes(preferModel)
+    ? preferModel : (p.default_model || preferModel || '');
+}
+$('#provider').addEventListener('change', () => {
+  localStorage.setItem('pm_provider', $('#provider').value);
+  onProviderChange();
+  localStorage.setItem('pm_model', $('#model').value);
+  if ($('#keyPanel').classList.contains('open')) refreshKeyPanel();
+});
+$('#model').addEventListener('change', () => localStorage.setItem('pm_model', $('#model').value));
+
+// ---- Key panel ----
+function refreshKeyPanel() {
+  const p = currentProviderMeta();
+  $('#keyLabel').textContent = 'API key · ' + (p.label || p.id || '');
+  $('#baseUrlInput').style.display = p.needs_base_url ? '' : 'none';
+  const src = p.key_source;
+  $('#keyStatus').textContent = src === 'ui' ? 'đã lưu key (RAM)'
+    : src === 'env' ? 'đang dùng key từ .env' : 'chưa có key';
+}
+$('#keyBtn').addEventListener('click', () => {
+  $('#keyPanel').classList.toggle('open');
+  if ($('#keyPanel').classList.contains('open')) refreshKeyPanel();
+});
+$('#keySave').addEventListener('click', async () => {
+  const body = { provider: $('#provider').value, api_key: $('#keyInput').value,
+    base_url: $('#baseUrlInput').value || null };
+  const d = await (await fetch('/api/keys', { method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) })).json();
+  $('#keyInput').value = '';
+  await reloadProviders(); refreshKeyPanel();
+  $('#keyStatus').textContent = d.has_key ? 'đã lưu key (RAM)' : 'chưa có key';
+});
+$('#keyClear').addEventListener('click', async () => {
+  await fetch('/api/keys/clear', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ provider: $('#provider').value }) });
+  await reloadProviders(); refreshKeyPanel();
+});
+async function reloadProviders() {
+  const keepP = $('#provider').value, keepM = $('#model').value;
+  PROVIDERS = (await (await fetch('/api/models')).json()).providers;
+  renderProviderOptions();
+  $('#provider').value = keepP; $('#model').value = keepM;
+}
+
+// ---- Rendering ----
+function mdLite(s) {
+  return s
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/^#{2,3} (.*)$/gm,'<h2>$1</h2>')
+    .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+    .replace(/`(.+?)`/g,'<code>$1</code>')
+    .replace(/^[-•] (.*)$/gm,'·  $1');
+}
+function hideEmpty() { $('#empty').style.display = 'none'; }
+function addMsg(text, who, metaText, isLocal) {
+  hideEmpty();
+  const el = document.createElement('div');
+  el.className = 'msg ' + who;
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = who === 'bot' ? mdLite(text) : text.replace(/</g,'&lt;');
+  el.appendChild(bubble);
+  if (metaText) {
+    const m = document.createElement('div'); m.className = 'meta';
+    m.innerHTML = `<span class="dot${isLocal ? ' local' : ''}"></span>${metaText}`;
+    el.appendChild(m);
+  }
+  $('#log').appendChild(el);
+  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  return bubble;
+}
+function addConfirm(parent, c) {
+  const box = document.createElement('div');
+  box.className = 'confirm';
+  box.innerHTML = `<div class="hd">${ICON.warn}<span>Cần xác nhận — ${c.confirmation_summary}</span></div>
+    <pre>${JSON.stringify(c.draft, null, 2)}</pre>`;
+  const acts = document.createElement('div'); acts.className = 'acts';
+  const yes = document.createElement('button'); yes.className = 'btn';
+  yes.style.padding = '8px 15px'; yes.innerHTML = `<span>Xác nhận tạo</span>`;
+  const no = document.createElement('button'); no.className = 'btn ghost'; no.textContent = 'Hủy';
+  yes.onclick = () => decide(c.confirmation_id, 'confirm', box);
+  no.onclick = () => decide(c.confirmation_id, 'reject', box);
+  acts.appendChild(yes); acts.appendChild(no); box.appendChild(acts);
+  parent.appendChild(box);
+}
+async function decide(id, decision, box) {
+  const d = await (await fetch('/api/confirm', { method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ confirmation_id:id, decision }) })).json();
+  box.innerHTML = decision === 'reject'
+    ? `<div class="hd">${ICON.x}<span>Đã hủy bản nháp.</span></div>`
+    : `<div class="hd" style="color:var(--accent)">${ICON.check}<span>${d.status} — ${JSON.stringify(d.result)}</span></div>`;
+}
+
+// ---- Send ----
+const WORKING_HTML = '<span class="working">Đang làm việc<span class="typing"><i></i><i></i><i></i></span></span>';
+let busy = false;
+
+function setBusy(on) {
+  busy = on;
+  $('#send').disabled = on;
+  $('#input').setAttribute('aria-busy', on ? 'true' : 'false');
+}
+
+async function send() {
+  if (busy) return;                       // đang xử lý -> bỏ qua để không gửi trùng
+  const input = $('#input'); const text = input.value.trim();
+  if (!text) return;
+  addMsg(text, 'user');
+  input.value = ''; autoGrow();
+  const thinking = addMsg('', 'bot');
+  thinking.innerHTML = WORKING_HTML;      // dấu hiệu đang làm việc
+  setBusy(true);
+  try {
+    const d = await (await fetch('/api/chat', { method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ message:text, project_id:$('#project').value,
+        conversation_id:conversationId, provider:$('#provider').value,
+        model:$('#model').value.trim() || null }) })).json();
+    conversationId = d.conversation_id;
+    localStorage.setItem('pm_conversation', conversationId);
+    thinking.innerHTML = mdLite(d.reply);
+    const tools = (d.tool_calls||[]).map(t=>t.tool).join(', ');
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.innerHTML = `<span class="dot${d.used_llm ? '' : ' local'}"></span>` +
+      (d.used_llm ? (d.provider || 'llm') : 'chế độ cục bộ') + (tools ? ' · ' + tools : '');
+    thinking.parentElement.appendChild(meta);
+    (d.pending_confirmations||[]).forEach(c => addConfirm(thinking.parentElement, c));
+  } catch (e) {
+    thinking.innerHTML = `<div class="hd" style="color:var(--danger);display:flex;gap:8px;align-items:center">${ICON.warn}<span>Lỗi kết nối: ${e}</span></div>`;
+  } finally {
+    setBusy(false);
+  }
+}
+
+function autoGrow() {
+  const t = $('#input'); t.style.height = 'auto';
+  t.style.height = Math.min(t.scrollHeight, 180) + 'px';
+}
+$('#input').addEventListener('input', autoGrow);
+$('#send').onclick = send;
+// Enter để gửi, Shift+Enter xuống dòng
+$('#input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+});
+$('#reset').onclick = async () => {
+  if (conversationId) await fetch('/api/reset?conversation_id=' + conversationId, { method:'POST' });
+  localStorage.removeItem('pm_conversation');
+  conversationId = null; $('#log').innerHTML = ''; $('#empty').style.display = '';
+};
+
+function renderSamples() {
+  $('#samples').innerHTML = '';
+  SAMPLES.forEach(t => {
+    const c = document.createElement('span'); c.className = 'chip'; c.textContent = t;
+    c.onclick = () => { $('#input').value = t; autoGrow(); send(); };
+    $('#samples').appendChild(c);
+  });
+}
+
+async function restoreHistory() {
+  if (!conversationId) return;
+  try {
+    const d = await (await fetch('/api/history?conversation_id=' + conversationId)).json();
+    if (!d.messages || !d.messages.length) return;
+    d.messages.forEach(m => addMsg(m.text, m.who));
+  } catch (e) { /* bỏ qua nếu không đọc được */ }
+}
+
+loadProjects();
+loadModels();
+renderSamples();
+restoreHistory();
+</script>
+</body>
+</html>

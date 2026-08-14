@@ -1,0 +1,32 @@
+# Mô hình phân quyền (mục 12 của kế hoạch).
+# read/analyze/draft chạy tự động; write phải qua confirmation gate.
+
+action_groups:
+  read:            { default: auto }      # đọc file, Jira issue, PR
+  analyze:         { default: auto }      # tổng hợp tiến độ, phát hiện blocker
+  safe_command:    { default: allowlist } # git status, test đã cấu hình
+  draft:           { default: auto }      # draft Jira issue / report
+  external_write:  { default: confirm }   # tạo issue, comment, đổi assignee
+  high_risk:       { default: deny }       # merge, deploy, xóa dữ liệu
+
+# Lệnh shell được phép chạy (đọc-an toàn). Không có gì ngoài danh sách này.
+allowed_commands:
+  - "git status"
+  - "git log"
+  - "git diff"
+
+# Kích thước đọc file tối đa (bytes) để tránh nuốt file lớn.
+max_file_read_bytes: 200000
+
+# Bỏ qua khi liệt kê / tìm kiếm.
+ignore_globs:
+  - ".git/**"
+  - "node_modules/**"
+  - "dist/**"
+  - "build/**"
+  - "**/*.env"
+  - "**/*.pem"
+  - "**/*.key"
+  - "**/*.png"
+  - "**/*.jpg"
+  - "**/*.lock"

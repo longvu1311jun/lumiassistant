@@ -1,0 +1,35 @@
+# Đăng ký project. Backend chỉ nhận project_id rồi tự ánh xạ sang
+# folder / repo / jira project. LLM KHÔNG bao giờ nhận đường dẫn tùy ý.
+#
+# Copy file này thành config/projects.yaml rồi chỉnh cho dự án của bạn.
+
+projects:
+  # Project demo dùng dữ liệu mock — chạy được ngay, không cần token.
+  crm-saas:
+    name: CRM SaaS (demo)
+    mode: demo                     # demo = dùng mock; live = gọi API thật
+    local_path: ./sample_repo      # chỉ đọc trong thư mục này (allowlist)
+    github_repo: company/crm-saas
+    jira_project_key: CRM
+    default_branch: main
+    allowed_web_domains:
+      - docs.company.com
+    # Chính sách "Definition of Done" để đánh giá delivery.
+    done_policy:
+      jira_status: Done
+      require_pr_merged: true
+      require_ci_pass: true
+
+  # Ví dụ project thật (bỏ comment và điền khi có token).
+  # my-real-project:
+  #   name: My Real Project
+  #   mode: live
+  #   local_path: C:/Projects/my-real-project
+  #   github_repo: your-org/your-repo
+  #   jira_project_key: PROJ
+  #   default_branch: main
+  #   allowed_web_domains: []
+  #   done_policy:
+  #     jira_status: Done
+  #     require_pr_merged: true
+  #     require_ci_pass: true
